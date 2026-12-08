@@ -12,6 +12,9 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Linkless social reaction clustering:** Substantive linkless Bluesky posts from people you follow are embedded and matched to related stories and topics using a customizable `social_story_match` prompt under **Settings -> Prompts**, appearing in the **Social** section with a `discussing it` label.
 - **Provider-agnostic social ingestion API:** Added `POST /api/social/ingest` and provider-agnostic social tables so Mastodon, X, Threads, and other collectors can plug into the same **Articles & social** drawer and **Social Links** pipeline later.
 
+### Fixed
+- **OpenAI embeddings through OpenRouter:** Accept the native OpenAI model ID returned by BYOK endpoints.
+
 ## 2026-12-05: Release notes, Dark mode, and Passkey sign-in
 
 ### Added

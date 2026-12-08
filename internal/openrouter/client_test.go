@@ -48,6 +48,33 @@ func TestEmbeddingContract(t *testing.T) {
 	}
 }
 
+func TestOpenAIEmbeddingNativeModelID(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		responseModel string
+		wantError     bool
+	}{
+		{name: "native ID", responseModel: "text-embedding-3-large"},
+		{name: "different model", responseModel: "text-embedding-3-small", wantError: true},
+		{name: "different provider", responseModel: "other/text-embedding-3-large", wantError: true},
+		{name: "missing ID", wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := contractClient(t, "/api/v1/embeddings",
+				`{"model":"openai/text-embedding-3-large","input":["article"],"encoding_format":"float"}`,
+				`{"model":"`+tc.responseModel+`","data":[{"index":0,"embedding":[0.1,0.2]}]}`)
+			vectors, err := c.Embed(context.Background(), "openai/text-embedding-3-large", []string{"article"})
+			if tc.wantError {
+				if err == nil {
+					t.Fatal("Embed accepted an unexpected model ID")
+				}
+			} else if err != nil || !reflect.DeepEqual(vectors, [][]float32{{0.1, 0.2}}) {
+				t.Fatalf("Embed = %v, %v", vectors, err)
+			}
+		})
+	}
+}
+
 func TestDecisionsContract(t *testing.T) {
 	c := contractClient(t, "/api/alpha/decisions",
 		`{"model":"openai/gpt-6-luna-decisions","state":"article","questions":{"q_1":{"type":"noul","instructions":"Matches?"},"q_2":{"type":"noul","instructions":"Relevant?"}}}`,

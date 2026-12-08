@@ -25,7 +25,8 @@ func (c *Client) Embed(ctx context.Context, model string, texts []string) ([][]f
 	if err := c.post(ctx, "/api/v1/embeddings", model, payload, &response); err != nil {
 		return nil, err
 	}
-	if response.Model != model {
+	// OpenAI's BYOK endpoint can report its native, unqualified model ID.
+	if response.Model != model && "openai/"+response.Model != model {
 		return nil, fmt.Errorf("openrouter embeddings: response did not identify the requested model %s", model)
 	}
 	if len(response.Data) != len(texts) {
