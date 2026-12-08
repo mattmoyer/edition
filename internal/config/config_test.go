@@ -14,6 +14,8 @@ var allEnvVars = []string{
 	"EDITION_PASSWORD_HASH",
 	"EDITION_SESSION_SECRET",
 	"EDITION_API_TOKEN",
+	"EDITION_AI_PROVIDER",
+	"OPENROUTER_API_KEY",
 	"LUNAROUTE_BASE_URL",
 	"LUNAROUTE_API_KEY",
 	"EDITION_EMBED_MODEL",
@@ -38,6 +40,39 @@ func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range allEnvVars {
 		t.Setenv(key, "")
+	}
+}
+
+func TestOpenRouterModelsAndCredential(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("EDITION_AI_PROVIDER", "openrouter")
+	t.Setenv("OPENROUTER_API_KEY", "openrouter-test")
+	t.Setenv("LUNAROUTE_API_KEY", "lunaroute-test")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.EmbedModel != "openai/text-embedding-3-large" ||
+		cfg.DeciderModel != "openai/gpt-6-luna-decisions" || cfg.LLMModel != "openai/gpt-6-luna" {
+		t.Fatalf("unexpected OpenRouter model defaults: %s, %s, %s", cfg.EmbedModel, cfg.DeciderModel, cfg.LLMModel)
+	}
+	if key, env := cfg.AIKey(); key != "openrouter-test" || env != "OPENROUTER_API_KEY" {
+		t.Fatal("OpenRouter did not select its own credential")
+	}
+
+	t.Setenv("EDITION_LLM_MODEL", "qwen/qwen3.8-27b")
+	modified, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if modified.LLMModel != "qwen/qwen3.8-27b" || modified.EmbedModel != cfg.EmbedModel ||
+		modified.DeciderModel != cfg.DeciderModel {
+		t.Fatal("OpenRouter overrides did not apply independently")
+	}
+
+	t.Setenv("EDITION_AI_PROVIDER", "unknown-provider")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("unknown provider was accepted")
 	}
 }
 

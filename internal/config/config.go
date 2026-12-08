@@ -21,8 +21,10 @@ type Config struct {
 	PublicURL            string
 	RPID                 string
 	RPOrigins            []string
+	AIProvider           string
 	LunaRouteBaseURL     string
 	LunaRouteAPIKey      string
+	OpenRouterAPIKey     string
 	EmbedModel           string
 	DeciderModel         string
 	LLMModel             string
@@ -38,6 +40,9 @@ type Config struct {
 }
 
 const (
+	AILunaRoute  = "lunaroute"
+	AIOpenRouter = "openrouter"
+
 	defaultDatabasePath     = "edition.db"
 	defaultAddr             = ":8080"
 	defaultLunaRouteBaseURL = "https://gw.lunaroute.com/v1"
@@ -61,13 +66,26 @@ func Load() (Config, error) {
 		RPOrigins:        stringListEnv("EDITION_RP_ORIGINS"),
 		LunaRouteBaseURL: stringEnv("LUNAROUTE_BASE_URL", defaultLunaRouteBaseURL),
 		LunaRouteAPIKey:  os.Getenv("LUNAROUTE_API_KEY"),
-		EmbedModel:       stringEnv("EDITION_EMBED_MODEL", defaultEmbedModel),
-		DeciderModel:     stringEnv("EDITION_DECIDER_MODEL", defaultDeciderModel),
-		LLMModel:         stringEnv("EDITION_LLM_MODEL", defaultLLMModel),
+		AIProvider:       stringEnv("EDITION_AI_PROVIDER", AILunaRoute),
+		OpenRouterAPIKey: strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")),
 		Timezone:         stringEnv("EDITION_TIMEZONE", defaultTimezone),
 	}
 
 	var err error
+	embedModel, deciderModel, llmModel := defaultEmbedModel, defaultDeciderModel, defaultLLMModel
+	switch cfg.AIProvider {
+	case AILunaRoute:
+	case AIOpenRouter:
+		embedModel = "openai/text-embedding-3-large"
+		deciderModel = "openai/gpt-6-luna-decisions"
+		llmModel = "openai/gpt-6-luna"
+	default:
+		return Config{}, fmt.Errorf("EDITION_AI_PROVIDER must be %s or %s", AILunaRoute, AIOpenRouter)
+	}
+	cfg.EmbedModel = stringEnv("EDITION_EMBED_MODEL", embedModel)
+	cfg.DeciderModel = stringEnv("EDITION_DECIDER_MODEL", deciderModel)
+	cfg.LLMModel = stringEnv("EDITION_LLM_MODEL", llmModel)
+
 	if cfg.AuthDisabled, err = boolEnv("EDITION_AUTH_DISABLED", false); err != nil {
 		return Config{}, err
 	}
@@ -97,6 +115,14 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// AIKey returns the selected provider's credential and its environment variable name.
+func (c Config) AIKey() (value, env string) {
+	if c.AIProvider == AIOpenRouter {
+		return c.OpenRouterAPIKey, "OPENROUTER_API_KEY"
+	}
+	return c.LunaRouteAPIKey, "LUNAROUTE_API_KEY"
 }
 
 func stringEnv(key, fallback string) string {

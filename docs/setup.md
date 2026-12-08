@@ -40,6 +40,48 @@ Feed reading and Read It Later need no API key. Leave `LUNAROUTE_API_KEY` blank 
 
 If you want dated Front Page briefings, multi-source story summaries, automatic and custom topics, and archive Previous Coverage, add your LunaRoute key privately to `.env`. With AI enabled, Edition sends article text to the configured endpoint for embeddings, classification, and summaries (charges may apply depending on your provider). If you add a key later, run `docker compose up -d` to apply it. Never share or commit `.env`.
 
+### OpenRouter profiles
+
+Set one of the profiles below in your private `.env` for Compose or export its values to the Edition process. Supply `OPENROUTER_API_KEY` privately. Edition sends one concrete model ID per request. Set upstream provider selection and fallback rules in your OpenRouter workspace. Each model needs an allowed upstream provider that supports its endpoint. [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-selection)
+
+#### OpenAI models
+
+This profile selects OpenAI models for all three capabilities. Billing follows the policy of the workspace associated with your OpenRouter API key.
+
+```dotenv
+EDITION_AI_PROVIDER=openrouter
+EDITION_EMBED_MODEL=openai/text-embedding-3-large
+EDITION_DECIDER_MODEL=openai/gpt-6-luna-decisions
+EDITION_LLM_MODEL=openai/gpt-6-luna
+EDITION_EMBED_BACKFILL=false
+```
+
+These are the default OpenRouter models. Set them explicitly if your existing `.env` contains LunaRoute model overrides.
+
+The three model settings target `/api/v1/embeddings`, `/api/alpha/decisions`, and `/api/v1/responses`, respectively. [Embeddings contract](https://openrouter.ai/docs/api/api-reference/embeddings/submit-an-embedding-request) · [Decisions contract](https://openrouter.ai/docs/guides/features/decisions-schema) · [Responses contract](https://openrouter.ai/docs/api/api-reference/responses/create-a-response)
+
+OpenRouter lists GPT-6 Luna Decisions and identifies an approval-gated OpenAI endpoint. Actual access depends on the OpenRouter workspace and the upstream OpenAI credential. An ineligible model produces an error with the requested model and HTTP status. Reconfigure that capability explicitly if your account needs a different model. [Luna Decisions provider listing](https://openrouter.ai/openai/gpt-6-luna-decisions)
+
+#### Open-weight models
+
+This profile uses hosted Qwen embeddings and generation with Cloudflare Clef Flash for decisions. DeepInfra serves the two Qwen models, and Cloudflare serves Clef Flash. These providers may use shared OpenRouter credits under your workspace policy. Cloudflare's Clef Flash endpoint truncates long decision inputs, so check clustering on representative articles before using it on an archive. [Qwen embeddings](https://openrouter.ai/qwen/qwen3-embedding-8b/providers) · [Clef Flash](https://openrouter.ai/cloudflare/clef-flash/providers) · [Qwen generation](https://openrouter.ai/qwen/qwen3.8-27b)
+
+```dotenv
+EDITION_AI_PROVIDER=openrouter
+EDITION_EMBED_MODEL=qwen/qwen3-embedding-8b
+EDITION_DECIDER_MODEL=cloudflare/clef-flash
+EDITION_LLM_MODEL=qwen/qwen3.8-27b
+EDITION_EMBED_BACKFILL=false
+```
+
+#### Limited smoke test
+
+1. Use a scratch Edition database and keep `EDITION_EMBED_BACKFILL=false`. Start the server and subscribe to a small set of public feeds with a few recent articles about the same story. Check for embeddings, a clustered story, and a generated briefing or topic. Closely related articles exercise the Decisions endpoint, while unrelated articles may only exercise embeddings.
+2. For a bounded CLI check on that scratch data, stop the server and run `./edition cluster-eval --days 7 --max-articles 10 --out ./smoke-report` with the same environment. Check the report for decision calls and a generated overview. The sample requires a cluster spanning at least two feeds.
+3. In OpenRouter Activity, verify the expected model, upstream provider, and charges for each capability before enabling archive backfill.
+
+Edition stores embeddings under the configured model ID. Existing LunaRoute default vectors stay available under their original ID. After the smoke test, you can process a small archive batch with `./edition embed-backfill --limit 10`, or enable automatic archive backfill with `EDITION_EMBED_BACKFILL=true`. The manual command runs even when automatic backfill is disabled.
+
 ## Start Edition and check the database
 
 ```sh

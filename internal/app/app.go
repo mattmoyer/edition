@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/obra/edition/internal/ai"
 	"github.com/obra/edition/internal/api"
 	"github.com/obra/edition/internal/clustering"
 	"github.com/obra/edition/internal/config"
@@ -131,7 +132,7 @@ func WithDB(d *db.DB) Option {
 	return func(o *options) { o.db = d }
 }
 
-// WithHTTPClient makes the app use client for feed fetching and LunaRoute.
+// WithHTTPClient makes the app use client for feed fetching and AI requests.
 func WithHTTPClient(client *http.Client) Option {
 	return func(o *options) { o.httpClient = client }
 }
@@ -141,8 +142,8 @@ func WithBlueskyOptions(opts social.BlueskyOptions) Option {
 	return func(o *options) { o.blueskyOpts = opts }
 }
 
-// WithLunaRouteClients replaces the LunaRoute-backed AI clients. Any nil
-// client falls back to the LunaRoute client.
+// WithLunaRouteClients overrides individual AI clients. Nil clients use the
+// configured provider.
 func WithLunaRouteClients(embedder model.Embedder, decider model.Decider, llm model.TextGenerator) Option {
 	return func(o *options) {
 		o.embedder = embedder
@@ -163,6 +164,16 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	for _, opt := range opts {
 		opt(&o)
 	}
+
+	aiConfig := cfg
+	if o.baseURL != "" {
+		aiConfig.LunaRouteBaseURL = o.baseURL
+	}
+	aiClient, err := ai.NewClient(aiConfig, o.httpClient)
+	if err != nil {
+		return nil, fmt.Errorf("app: configure AI: %w", err)
+	}
+	lunarouteClient, _ := aiClient.(*lunaroute.Client)
 
 	d := o.db
 	ownsDB := false
@@ -186,23 +197,17 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		httpClient = feeds.NewSafeHTTPClient(feedHTTPTimeout, cfg.AllowPrivateFeeds)
 	}
 
-	baseURL := o.baseURL
-	if baseURL == "" {
-		baseURL = cfg.LunaRouteBaseURL
-	}
-	lunarouteClient := lunaroute.NewClient(baseURL, cfg.LunaRouteAPIKey, o.httpClient)
-
 	embedder := o.embedder
 	if embedder == nil {
-		embedder = lunarouteClient
+		embedder = aiClient
 	}
 	decider := o.decider
 	if decider == nil {
-		decider = lunarouteClient
+		decider = aiClient
 	}
 	llm := o.llm
 	if llm == nil {
-		llm = lunarouteClient
+		llm = aiClient
 	}
 
 	queue := jobs.NewQueue(d)
@@ -235,7 +240,8 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	}).WithEmbedder(embedder).WithPromptResolver(promptService)
 	ranker := ranking.NewRanker(d, cfg.EmbedModel, cfg.DimThreshold)
 
-	aiReady := cfg.LunaRouteAPIKey != "" || (o.embedder != nil && o.decider != nil && o.llm != nil)
+	apiKey, _ := cfg.AIKey()
+	aiReady := apiKey != "" || (o.embedder != nil && o.decider != nil && o.llm != nil)
 	// Coverage only talks to the embedding and decider models when AI is
 	// configured; otherwise interactive lookups fall back to stored vectors.
 	var coverageEmbedder model.Embedder
@@ -276,7 +282,6 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 
 	authService := service.NewAuthService(d)
 	sessionSecret := cfg.SessionSecret
-	var err error
 	if sessionSecret == "" {
 		sessionSecret, err = authService.EnsureSessionSecret(ctx)
 		if err != nil {
@@ -669,7 +674,7 @@ func editionEmptyContent(err error) bool {
 }
 
 // registerAIHandler installs an AI-backed handler that no-ops when the app has
-// no LunaRoute credentials. Jobs left over from an import or from a server
+// no AI credentials. Jobs left over from an import or from a server
 // that previously had a key then finish cleanly instead of dead-lettering.
 func (a *App) registerAIHandler(kind string, fn func(ctx context.Context, payload []byte) error) {
 	a.Queue.Register(kind, func(ctx context.Context, payload []byte) error {
@@ -739,7 +744,8 @@ func (a *App) RunServer(ctx context.Context) error {
 	}()
 
 	if !a.aiReady {
-		slog.Warn("AI jobs are disabled: set LUNAROUTE_API_KEY to run embedding, clustering, and topic jobs")
+		_, keyEnv := a.Cfg.AIKey()
+		slog.Warn("AI jobs are disabled: set " + keyEnv + " to run embedding, clustering, and topic jobs")
 	}
 
 	wg.Add(1)

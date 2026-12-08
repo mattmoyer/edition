@@ -20,13 +20,13 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/obra/edition/internal/ai"
 	"github.com/obra/edition/internal/app"
 	"github.com/obra/edition/internal/clustering"
 	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/importer"
 	"github.com/obra/edition/internal/jobs"
-	"github.com/obra/edition/internal/lunaroute"
 	"github.com/obra/edition/internal/service"
 	"github.com/obra/edition/internal/version"
 )
@@ -337,8 +337,13 @@ func runClusterEval(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "edition cluster-eval: --out is required")
 		return 2
 	}
-	if strings.TrimSpace(cfg.LunaRouteAPIKey) == "" {
-		fmt.Fprintln(stderr, "edition cluster-eval: LUNAROUTE_API_KEY is required")
+	if key, keyEnv := cfg.AIKey(); strings.TrimSpace(key) == "" {
+		fmt.Fprintf(stderr, "edition cluster-eval: %s is required\n", keyEnv)
+		return 1
+	}
+	client, err := ai.NewClient(cfg, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "edition cluster-eval: %v\n", err)
 		return 1
 	}
 
@@ -350,7 +355,6 @@ func runClusterEval(args []string, stdout, stderr io.Writer) int {
 	}
 	defer d.Close()
 
-	client := lunaroute.NewClient(cfg.LunaRouteBaseURL, cfg.LunaRouteAPIKey, nil)
 	summary, err := clustering.RunClusterEval(ctx, d, client, client, client, clustering.EvalOptions{
 		Days:          *days,
 		EmbedModels:   splitCSV(*embedModels),
@@ -550,8 +554,13 @@ func runEmbedBackfill(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "edition embed-backfill: load config: %v\n", err)
 		return 1
 	}
-	if strings.TrimSpace(cfg.LunaRouteAPIKey) == "" {
-		fmt.Fprintln(stderr, "edition embed-backfill: LUNAROUTE_API_KEY is required")
+	if key, keyEnv := cfg.AIKey(); strings.TrimSpace(key) == "" {
+		fmt.Fprintf(stderr, "edition embed-backfill: %s is required\n", keyEnv)
+		return 1
+	}
+	client, err := ai.NewClient(cfg, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "edition embed-backfill: %v\n", err)
 		return 1
 	}
 
@@ -565,7 +574,6 @@ func runEmbedBackfill(args []string, stdout, stderr io.Writer) int {
 	}
 	defer d.Close()
 
-	client := lunaroute.NewClient(cfg.LunaRouteBaseURL, cfg.LunaRouteAPIKey, nil)
 	embedder := clustering.NewArticleEmbedder(d, client, jobs.NewQueue(d), cfg.EmbedModel)
 
 	embedded := 0

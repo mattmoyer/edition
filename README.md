@@ -75,13 +75,13 @@ flowchart LR
 ```
 
 - **Storage:** Pure-Go SQLite (`modernc.org/sqlite`, `CGO_ENABLED=0`) in WAL mode with a serialized single writer and concurrent readers. FTS5 full-text search covers article search, and an in-process int8-quantized vector index with exact float32 reranking covers embedding similarity and archive Previous Coverage. Everything lives in one file, `edition.db`, with no external database server. Back up by stopping Edition and copying that file.
-- **AI pipeline:** Uses LunaRoute (`https://gw.lunaroute.com/v1`) for embeddings (`/v1/embeddings`), fast calibrated yes/no decisions (`/v1/systemone`, e.g., `djev` or `pplx-decider-v1.3`), and structured JSON generation (`/v1/responses`, e.g., `deepseek-4.1-flash-background`). All models are runtime-configurable through environment variables, and AI stays paused when no key is set.
+- **AI pipeline:** LunaRoute is the default for embeddings, calibrated yes/no decisions and structured JSON generation. OpenRouter supports independently selected models for each capability. [OpenRouter profiles for OpenAI and open-weight models](docs/setup.md#openrouter-profiles)
 
 ## Quick start (Docker Compose)
 
 [Follow the setup tutorial](docs/setup.md) to start a local reader, check `/api/health`, create your account, and subscribe to your first feed. The stock Compose file listens on every host interface (`0.0.0.0`) with first-run account onboarding enabled by default; the tutorial binds it to `127.0.0.1` before first launch and keeps your database in the `edition_data` volume.
 
-An agent can follow [`llms.txt`](llms.txt) on your behalf. Feed reading and Read It Later work without a LunaRoute key. Add one for Front Page editions, generated story briefings, topic discovery, and Previous Coverage.
+An agent can follow [`llms.txt`](llms.txt) on your behalf. Feed reading and Read It Later work without an AI key. Configure an AI provider for Front Page editions, generated story briefings, topic discovery, and Previous Coverage.
 
 ## Configuration
 
@@ -98,10 +98,12 @@ See [`.env.example`](.env.example) for the complete list. Key environment variab
 | `EDITION_PASSWORD` / `EDITION_PASSWORD_HASH` | *(empty)* | Optional env-only password override (skipped when using first-run DB onboarding) |
 | `EDITION_SESSION_SECRET` | *(auto-generated and stored in SQLite)* | Secret for signing session cookies |
 | `EDITION_API_TOKEN` | *(empty)* | Optional static Bearer API token (in addition to tokens created in Settings) |
+| `EDITION_AI_PROVIDER` | `lunaroute` | AI provider selection. Set to `openrouter` to use OpenRouter. |
 | `LUNAROUTE_BASE_URL` | `https://gw.lunaroute.com/v1` | AI gateway base URL |
-| `LUNAROUTE_API_KEY` | *(empty)* | API key (AI jobs pause cleanly when unset) |
+| `LUNAROUTE_API_KEY` | *(empty)* | LunaRoute API key (AI jobs pause cleanly when unset) |
+| `OPENROUTER_API_KEY` | *(empty)* | Standard inference API key for the OpenRouter workspace. Required in `openrouter` mode. |
 | `EDITION_EMBED_MODEL` | `emb-qwen3` | Embedding model for vectors |
-| `EDITION_DECIDER_MODEL` | `pplx-decider-v1.3` | Decision model (`djev`, `pplx-decider-v1.3`, or `clairic-flash`) |
+| `EDITION_DECIDER_MODEL` | `pplx-decider-v1.3` | Decision model |
 | `EDITION_LLM_MODEL` | `deepseek-4.1-flash-background` | Full LLM for briefings, editions, and topic naming |
 | `EDITION_ALLOW_PRIVATE_FEEDS` | `false` | Allow feed fetches that resolve to private or loopback IP addresses (local testing only) |
 | `EDITION_POLLER_WORKERS` | `8` | Concurrent feed poll workers |
@@ -112,6 +114,8 @@ See [`.env.example`](.env.example) for the complete list. Key environment variab
 | `EDITION_DIM_THRESHOLD` | `-0.35` | Affinity score threshold below which items soft-dim |
 | `EDITION_EMBED_BACKFILL` | `true` | Embed historical articles missing an embedding in the background |
 | `EDITION_TIMEZONE` | `UTC` | IANA timezone for edition titles and daypart labels |
+
+The model defaults in the table are for LunaRoute. [OpenRouter model defaults, profiles, and routing requirements](docs/setup.md#openrouter-profiles)
 
 ## CLI commands
 
