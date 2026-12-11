@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-10: HTTP/2 feed fetching
+
+### Fixed
+- **Feeds failing with HTTP 403:** Edition now fetches feeds and articles over HTTP/2. Some hosts, including many WordPress.com sites, refused the older HTTP/1.1 requests Edition was sending, so those feeds failed with `HTTP 403` even though they worked in a browser.
+
 ## 2026-12-07: v2026.12.07 - Articles & Social, Shared Links, and Social Clustering
 
 ### Added
