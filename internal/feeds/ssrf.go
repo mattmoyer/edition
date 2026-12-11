@@ -31,9 +31,20 @@ func NewSafeHTTPClient(timeout time.Duration, allowPrivate bool) *http.Client {
 		},
 	}
 
+	// Start from the default transport so fetches keep its HTTP/2 support,
+	// TLS handshake timeout, and connection pooling. A bare Transport with a
+	// custom DialContext silently drops to HTTP/1.1, which some CDNs
+	// (including WordPress.com's) answer with 403. Proxy is cleared so every
+	// connection goes through the SSRF-checking dialer above; Control runs on
+	// each TCP dial, so HTTP/2 connections are checked too.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = dialer.DialContext
+	transport.ForceAttemptHTTP2 = true
+
 	return &http.Client{
 		Timeout:   timeout,
-		Transport: &http.Transport{DialContext: dialer.DialContext},
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return fmt.Errorf("stopped after 10 redirects")
